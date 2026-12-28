@@ -1,7 +1,8 @@
 # Helm release workflow
 
-Use the [caller example](examples/caller.yml) to test and release a Helm chart
-from one reusable workflow. CI packages, lints and renders the archive and
+Use the [CI example](examples/ci.yml) to check a Helm chart on branch pushes
+and the [release example](examples/release.yml) to publish from a tag. The
+reusable workflow packages, lints and renders the archive and
 uploads the archive, rendered YAML and checksums. The release job downloads
 that bundle by its artifact ID and checks the archive against the SHA-256 that
 CI returned. CD publishes the unchanged archive to an OCI registry and signs
@@ -14,12 +15,16 @@ matrix entries. A release must run from a stable `vX.Y.Z` or `X.Y.Z` tag.
 
 ## Version and release
 
-On a branch, the caller runs Helm CI and then calls `vhco-pro/version-workflow`.
-GitVersion pushes a stable `vX.Y.Z` tag from the default branch after CI passes.
-Set the `RELEASE_APP_CLIENT_ID` variable and `RELEASE_APP_PRIVATE_KEY` secret
-for a GitHub App with Contents write access to this repository. The App's tag
-push starts a second run. Without the App client ID, the version job calculates
-the version without tagging. The example disables prerelease tagging.
+Use the CI action on its own if you only need chart checks. To publish, push a
+stable `vX.Y.Z` tag by hand or with your existing release tooling. You can also
+dispatch the release workflow on an existing stable tag to retry it.
+
+For automatic tagging, the CI example has an optional `version` job that calls
+`vhco-pro/version-workflow` after the checks. Set the `RELEASE_APP_CLIENT_ID`
+variable and `RELEASE_APP_PRIVATE_KEY` secret for an App with Contents write
+access. GitVersion then tags the default branch and the App's tag push starts
+the release workflow. The job skips without the App client ID and disables
+prerelease tagging.
 
 The tag run sets the chart package version from the tag and checks the package
 before publishing. CD calls `vhco-pro/gh-release-action` to attach the archive and

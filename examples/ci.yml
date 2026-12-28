@@ -1,0 +1,36 @@
+name: Helm CI
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: vhco-pro/helm-ci-action@2a62cc2fe6a68b94761bd34d60f7d2dfffa391eb # review branch
+        with:
+          chart-path: charts/example
+
+  # Optional. Remove this job if you create tags another way.
+  version:
+    needs: checks
+    if: github.ref_type == 'branch' && vars.RELEASE_APP_CLIENT_ID != ''
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: vhco-pro/version-workflow/.github/workflows/version.yml@e144c992f527227f2b966ddb8393bdfeb44d23ce # v0.1.8
+    with:
+      preview-label: ''
+      release-app-client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+    secrets:
+      release-app-private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

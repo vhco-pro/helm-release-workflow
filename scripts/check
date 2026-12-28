@@ -5,4 +5,4 @@ cd "$(git rev-parse --show-toplevel)"
 git diff --check
 git diff --cached --check
 gitleaks dir --redact --no-banner .
-actionlint .github/workflows/helm.yml .github/workflows/test.yml examples/caller.yml
+actionlint .github/workflows/helm.yml .github/workflows/test.yml examples/ci.yml examples/release.yml
