@@ -1,0 +1,147 @@
+name: Helm
+
+on:
+  workflow_call:
+    inputs:
+      chart-path:
+        description: Chart directory relative to the checkout
+        type: string
+        required: true
+      app-version:
+        description: Optional application version to set inside the archive
+        type: string
+        default: ''
+      values-files:
+        description: Newline-delimited workspace-relative test values files
+        type: string
+        default: ''
+      release-name:
+        description: Optional Helm release name used when rendering
+        type: string
+        default: ''
+      namespace:
+        description: Optional namespace used when linting and rendering
+        type: string
+        default: ''
+      build-dependencies:
+        description: Build from an existing Chart.lock
+        type: boolean
+        default: false
+      bundle-name:
+        description: Name of the checked Actions artifact
+        type: string
+        default: helm-ci-bundle
+      registry:
+        description: OCI namespace without oci://. Defaults to ghcr.io/<owner>/charts.
+        type: string
+        default: ''
+      registry-username:
+        description: Optional custom registry login name
+        type: string
+        default: ''
+      release:
+        description: Publish after CI when running from an exact stable release tag
+        type: boolean
+        default: false
+      github-provenance:
+        description: Record GitHub provenance for the OCI digest and archive
+        type: boolean
+        default: false
+    secrets:
+      registry-token:
+        description: Registry credential for a custom host
+        required: false
+    outputs:
+      artifact-id:
+        description: Checked chart bundle artifact ID
+        value: ${{ jobs.ci.outputs.artifact-id }}
+      archive-sha256:
+        description: SHA-256 of the Helm archive that passed CI
+        value: ${{ jobs.ci.outputs.archive-sha256 }}
+      ref:
+        description: Published digest reference when release is enabled
+        value: ${{ jobs.release.outputs.ref }}
+
+permissions: {}
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      archive-sha256: ${{ steps.chart.outputs.sha256 }}
+    steps:
+      - name: Require an exact stable release tag
+        id: tag
+        if: inputs.release
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$REF" =~ ^refs/tags/v?(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ ]]
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check the Helm archive
+        id: chart
+        uses: vhco-pro/helm-ci-action@2a62cc2fe6a68b94761bd34d60f7d2dfffa391eb # review branch
+        with:
+          chart-path: ${{ inputs.chart-path }}
+          chart-version: ${{ steps.tag.outputs.version }}
+          app-version: ${{ inputs.app-version }}
+          values-files: ${{ inputs.values-files }}
+          release-name: ${{ inputs.release-name }}
+          namespace: ${{ inputs.namespace }}
+          build-dependencies: ${{ inputs.build-dependencies }}
+      - name: Upload the checked chart
+        id: upload
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ${{ inputs.bundle-name }}
+          path: ${{ steps.chart.outputs.bundle }}
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: ci
+    if: inputs.release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+      packages: write
+    concurrency:
+      group: helm-release-${{ github.repository }}-${{ inputs.registry }}-${{ github.ref_name }}
+      cancel-in-progress: false
+    outputs:
+      ref: ${{ steps.publish.outputs.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Download the checked bundle by artifact ID
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          artifact-ids: ${{ needs.ci.outputs.artifact-id }}
+          path: helm-ci-bundle
+      - name: Publish the checked archive
+        id: publish
+        uses: michielvha/helm-oci-publish-action/cd@4297e1e95d818537b67f2297c603a50692c3d484 # review branch
+        with:
+          bundle: helm-ci-bundle
+          expected-sha256: ${{ needs.ci.outputs.archive-sha256 }}
+          registry: ${{ inputs.registry }}
+          registry-username: ${{ inputs.registry-username }}
+          registry-token: ${{ secrets.registry-token }}
+          github-provenance: ${{ inputs.github-provenance }}
