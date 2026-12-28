@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: vhco-pro/helm-ci-action@2a62cc2fe6a68b94761bd34d60f7d2dfffa391eb # review branch
+      - uses: vhco-pro/helm-ci-action@2a62cc2fe6a68b94761bd34d60f7d2dfffa391eb # v0.1.0
         with:
           chart-path: charts/example
 
