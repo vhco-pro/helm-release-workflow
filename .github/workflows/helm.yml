@@ -137,7 +137,7 @@ jobs:
           path: helm-ci-bundle
       - name: Publish the checked archive
         id: publish
-        uses: michielvha/helm-oci-publish-action/cd@4297e1e95d818537b67f2297c603a50692c3d484 # review branch
+        uses: vhco-pro/helm-cd-action@8f618d18debf239681986c6122c3ea563132734b # review branch
         with:
           bundle: helm-ci-bundle
           expected-sha256: ${{ needs.ci.outputs.archive-sha256 }}
